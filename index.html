@@ -1,1 +1,817 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trình Chiếu Poster</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
 
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            user-select: none;
+            overflow-x: hidden;
+            background-color: #0b0f17;
+            color: #f1f5f9;
+        }
+
+        /* Slide Transitions */
+        .transition-fade {
+            transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .transition-zoom {
+            transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 0, 0.2, 1);
+        }
+
+        .transition-slide {
+            transition: opacity 0.4s ease, transform 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(51, 65, 85, 0.8);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 1);
+        }
+
+        .hide-cursor {
+            cursor: none !important;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+
+    <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-30 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4 backdrop-blur-md">
+        <!-- Logo & Title -->
+        <div class="flex items-center space-x-3">
+            <div class="bg-gradient-to-tr from-indigo-600 to-blue-500 text-white p-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 flex items-center justify-center">
+                <i class="fa-solid fa-folder-tree text-xl"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-base sm:text-lg text-white tracking-tight flex items-center gap-2">
+                    GitHub Photo Slideshow
+                    <span id="photoBadge" class="text-xs bg-indigo-500/20 text-indigo-400 font-semibold px-2.5 py-0.5 rounded-full border border-indigo-500/30">
+                        Đang quét...
+                    </span>
+                </h1>
+                <p class="text-xs text-slate-400">Tự động nạp ảnh từ thư mục <code class="bg-slate-800 text-amber-300 px-1.5 py-0.5 rounded font-mono">./photo/</code></p>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center space-x-2 sm:space-x-3">
+            <!-- Refresh Photo Folder Button -->
+            <button onclick="scanPhotoFolder()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold border border-slate-700 transition flex items-center gap-2 active:scale-95">
+                <i class="fa-solid fa-rotate-right text-indigo-400"></i>
+                <span>Tải Lại Folder Photo</span>
+            </button>
+
+            <!-- Custom GitHub Settings Modal Trigger -->
+            <button onclick="openSettingsModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-semibold border border-slate-700 transition flex items-center gap-1.5 active:scale-95" title="Cấu hình GitHub Repo">
+                <i class="fa-brands fa-github text-base"></i>
+                <span class="hidden sm:inline">Cấu Hình Repo</span>
+            </button>
+
+            <!-- Play Slideshow Button -->
+            <button onclick="startSlideshow(0)" id="btnPlayAll" disabled class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-600 text-white text-xs sm:text-sm font-bold shadow-lg shadow-emerald-600/20 transition flex items-center gap-2 disabled:cursor-not-allowed active:scale-95">
+                <i class="fa-solid fa-play"></i>
+                <span>Phát Slideshow</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 flex flex-col">
+        
+        <!-- Controls & Settings Toolbar -->
+        <div id="galleryControls" class="mb-6 flex flex-wrap items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-2xl border border-slate-800 hidden">
+            <!-- Sort & Shuffle -->
+            <div class="flex items-center space-x-2">
+                <span class="text-xs text-slate-400 font-medium pl-1">Sắp xếp:</span>
+                <button onclick="sortPhotos('name')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-medium transition flex items-center gap-1">
+                    <i class="fa-solid fa-arrow-down-a-z text-blue-400"></i> Theo tên
+                </button>
+                <button onclick="shufflePhotos()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-medium transition flex items-center gap-1">
+                    <i class="fa-solid fa-shuffle text-amber-400"></i> Ngẫu nhiên
+                </button>
+            </div>
+
+            <!-- Slideshow Speed & Effect Settings -->
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-slate-300">
+                <!-- Interval Selector -->
+                <div class="flex items-center space-x-1 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
+                    <i class="fa-regular fa-clock text-slate-400"></i>
+                    <span>Thời gian:</span>
+                    <select id="slideInterval" onchange="updateSettings()" class="bg-transparent text-blue-400 font-bold focus:outline-none cursor-pointer">
+                        <option value="2000">2 Giây</option>
+                        <option value="3000" selected>3 Giây</option>
+                        <option value="5000">5 Giây</option>
+                        <option value="10000">10 Giây</option>
+                    </select>
+                </div>
+
+                <!-- Transition Selector -->
+                <div class="flex items-center space-x-1 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
+                    <i class="fa-solid fa-wand-magic-sparkles text-slate-400"></i>
+                    <span>Hiệu ứng:</span>
+                    <select id="slideTransition" onchange="updateSettings()" class="bg-transparent text-indigo-400 font-bold focus:outline-none cursor-pointer">
+                        <option value="fade" selected>Mờ dần (Fade)</option>
+                        <option value="zoom">Phóng to (Zoom)</option>
+                        <option value="slide">Trượt ngang (Slide)</option>
+                    </select>
+                </div>
+
+                <!-- Fit Mode Selector -->
+                <div class="flex items-center space-x-1 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
+                    <i class="fa-solid fa-expand text-slate-400"></i>
+                    <span>Tỷ lệ:</span>
+                    <select id="slideFitMode" onchange="updateSettings()" class="bg-transparent text-emerald-400 font-bold focus:outline-none cursor-pointer">
+                        <option value="contain" selected>Vừa khung (Contain)</option>
+                        <option value="cover">Đầy màn hình (Cover)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scanning Progress State -->
+        <div id="loadingState" class="my-auto py-16 px-4 text-center flex flex-col items-center justify-center border-2 border-dashed border-slate-800 rounded-3xl bg-slate-900/30">
+            <div class="w-16 h-16 bg-indigo-600/10 text-indigo-400 border border-indigo-500/20 rounded-2xl flex items-center justify-center mb-4 text-2xl shadow-inner animate-pulse">
+                <i class="fa-solid fa-spinner animate-spin"></i>
+            </div>
+            <h2 class="text-lg font-bold text-white mb-1">Đang tự động quét thư mục <span class="text-amber-300 font-mono">./photo/</span></h2>
+            <p class="text-xs text-slate-400 max-w-md">Vui lòng chờ trong giây lát để hệ thống tìm kiếm toàn bộ ảnh từ GitHub repository của bạn...</p>
+        </div>
+
+        <!-- Empty State (No Photos Found) -->
+        <div id="emptyState" class="my-auto py-16 px-4 text-center flex flex-col items-center justify-center border-2 border-dashed border-slate-800 rounded-3xl bg-slate-900/30 hidden">
+            <div class="w-20 h-20 bg-rose-600/10 text-rose-500 border border-rose-500/20 rounded-3xl flex items-center justify-center mb-5 text-3xl shadow-inner">
+                <i class="fa-regular fa-folder-closed"></i>
+            </div>
+            <h2 class="text-xl font-bold text-white mb-2">Chưa Tìm Thấy Ảnh Trong Folder <span class="text-amber-300 font-mono">photo/</span></h2>
+            <p class="text-xs sm:text-sm text-slate-400 max-w-lg mb-6 leading-relaxed">
+                Hãy chắc chắn rằng bạn đã upload ảnh vào thư mục tên là <strong class="text-amber-300 font-mono">photo</strong> ở thư mục gốc trên GitHub repository.
+            </p>
+            
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-left max-w-md text-xs font-mono text-slate-300 mb-6 space-y-1">
+                <div class="text-slate-500 font-semibold mb-2">Cấu trúc thư mục chuẩn trên GitHub:</div>
+                <div class="text-emerald-400"><i class="fa-regular fa-folder-open text-amber-300 mr-1.5"></i> your-repository/</div>
+                <div class="pl-4"><i class="fa-regular fa-file-code text-blue-400 mr-1.5"></i> index.html</div>
+                <div class="pl-4 text-amber-300"><i class="fa-regular fa-folder-open text-amber-300 mr-1.5"></i> photo/</div>
+                <div class="pl-8 text-slate-400"><i class="fa-regular fa-file-image text-slate-500 mr-1.5"></i> 01.jpg</div>
+                <div class="pl-8 text-slate-400"><i class="fa-regular fa-file-image text-slate-500 mr-1.5"></i> 02.png</div>
+                <div class="pl-8 text-slate-400"><i class="fa-regular fa-file-image text-slate-500 mr-1.5"></i> slide-3.webp</div>
+            </div>
+
+            <div class="flex flex-wrap gap-3 justify-center">
+                <button onclick="scanPhotoFolder()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm shadow-xl shadow-indigo-600/30 transition flex items-center gap-2">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>Thử Quét Lại Thư Mục</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Photo Grid Container -->
+        <div id="photoGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 hidden">
+            <!-- Dynamic Photo Cards -->
+        </div>
+    </main>
+
+    <div id="slideshowPlayer" class="fixed inset-0 bg-black z-50 flex flex-col hidden select-none overflow-hidden">
+        
+        <!-- Top Auto-Hide Overlay Bar -->
+        <div id="topOverlay" class="absolute top-0 inset-x-0 p-4 bg-gradient-to-b from-black/80 via-black/40 to-transparent z-20 flex items-center justify-between transition-opacity duration-300">
+            <div class="flex items-center space-x-3">
+                <span id="playerCounter" class="bg-slate-900/80 text-indigo-400 font-extrabold text-xs px-3 py-1.5 rounded-full border border-slate-700/80 backdrop-blur">
+                    1 / 10
+                </span>
+                <span id="playerFileName" class="text-sm font-medium text-slate-200 truncate max-w-xs md:max-w-md backdrop-blur bg-black/30 px-3 py-1 rounded-lg">
+                    photo.jpg
+                </span>
+            </div>
+
+            <!-- Top Controls -->
+            <div class="flex items-center space-x-2">
+                <button onclick="togglePlayPause()" id="btnTogglePlay" class="p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 border border-slate-700/80 backdrop-blur transition" title="Phát / Dừng (Space)">
+                    <i class="fa-solid fa-pause text-base w-4 text-center"></i>
+                </button>
+
+                <button onclick="toggleFullscreen()" class="p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 border border-slate-700/80 backdrop-blur transition" title="Toàn màn hình (F)">
+                    <i class="fa-solid fa-expand text-base"></i>
+                </button>
+
+                <button onclick="stopSlideshow()" class="p-2.5 rounded-xl bg-rose-600/80 hover:bg-rose-600 text-white border border-rose-500/80 backdrop-blur transition" title="Thoát trình chiếu (ESC)">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Image Display -->
+        <div id="stageContainer" class="flex-1 w-full h-full relative flex items-center justify-center overflow-hidden">
+            <img id="slideshowImage" src="" alt="Slideshow Image" class="w-full h-full object-contain max-h-full max-w-full transition-fade transform scale-100 opacity-100" />
+            
+            <!-- Prev Button -->
+            <button onclick="prevPhoto()" class="absolute left-4 top-1/2 -translate-y-1/2 p-3.5 rounded-2xl bg-slate-900/60 hover:bg-slate-900/90 text-white border border-slate-700/60 backdrop-blur transition transform hover:scale-110 active:scale-95 z-20 group">
+                <i class="fa-solid fa-chevron-left text-xl group-hover:-translate-x-0.5 transition-transform"></i>
+            </button>
+
+            <!-- Next Button -->
+            <button onclick="nextPhoto()" class="absolute right-4 top-1/2 -translate-y-1/2 p-3.5 rounded-2xl bg-slate-900/60 hover:bg-slate-900/90 text-white border border-slate-700/60 backdrop-blur transition transform hover:scale-110 active:scale-95 z-20 group">
+                <i class="fa-solid fa-chevron-right text-xl group-hover:translate-x-0.5 transition-transform"></i>
+            </button>
+        </div>
+
+        <!-- Bottom Overlay Bar & Progress Line -->
+        <div id="bottomOverlay" class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent z-20 p-4 transition-opacity duration-300 flex flex-col space-y-3">
+            <div class="w-full bg-slate-800/80 h-1 rounded-full overflow-hidden">
+                <div id="progressBar" class="bg-gradient-to-r from-indigo-500 to-blue-500 h-full w-0 transition-all duration-100 ease-linear"></div>
+            </div>
+
+            <div class="flex items-center justify-between text-xs text-slate-400 px-2">
+                <div class="flex items-center space-x-4">
+                    <span><i class="fa-solid fa-keyboard text-slate-500 mr-1"></i> <strong class="text-slate-300">Space</strong>: Phát/Dừng</span>
+                    <span><strong class="text-slate-300">← / →</strong>: Chuyển ảnh</span>
+                    <span><strong class="text-slate-300">F</strong>: Màn hình rộng</span>
+                    <span><strong class="text-slate-300">ESC</strong>: Thoát</span>
+                </div>
+                <div>
+                    <span id="fitModeIndicator" class="text-indigo-400 font-semibold">Tỷ lệ: Vừa khung</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="settingsModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-white text-base flex items-center gap-2">
+                    <i class="fa-brands fa-github text-indigo-400"></i> Cấu Hình GitHub Repository
+                </h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-400">Nếu ứng dụng không tự nhận diện được repository của bạn, vui lòng nhập thông tin dưới đây:</p>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">GitHub Username / Organization</label>
+                    <input type="text" id="ghOwner" placeholder="ví dụ: my-username" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Repository Name</label>
+                    <input type="text" id="ghRepo" placeholder="ví dụ: my-photo-slideshow" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Đường dẫn Folder Ảnh</label>
+                    <input type="text" id="ghFolderPath" value="photo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-2">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">Hủy</button>
+                <button onclick="saveGitHubSettings()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">Lưu & Scan Lại</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-6 right-6 z-50 space-y-2 pointer-events-none"></div>
+
+    <script>
+        let photos = [];               // Loaded photo list [{ name, url }]
+        let currentIndex = 0;          // Slideshow index
+        let isPlaying = false;         // Auto play status
+        let slideTimer = null;         
+        let progressTimer = null;      
+        let overlayHideTimeout = null; 
+        let touchStartX = 0;           
+
+        // Configuration
+        let config = {
+            interval: 3000,
+            transition: 'fade',
+            fitMode: 'contain',
+            ghOwner: '',
+            ghRepo: '',
+            ghFolder: 'photo'
+        };
+
+        // DOM elements
+        const loadingState = document.getElementById('loadingState');
+        const emptyState = document.getElementById('emptyState');
+        const photoGrid = document.getElementById('photoGrid');
+        const galleryControls = document.getElementById('galleryControls');
+        const photoBadge = document.getElementById('photoBadge');
+        const btnPlayAll = document.getElementById('btnPlayAll');
+        
+        const player = document.getElementById('slideshowPlayer');
+        const slideImg = document.getElementById('slideshowImage');
+        const playerCounter = document.getElementById('playerCounter');
+        const playerFileName = document.getElementById('playerFileName');
+        const progressBar = document.getElementById('progressBar');
+        const btnTogglePlay = document.getElementById('btnTogglePlay');
+        const fitModeIndicator = document.getElementById('fitModeIndicator');
+
+        // Auto detect GitHub repo details from current URL (e.g. username.github.io/reponame)
+        function autoDetectGitHubRepo() {
+            const host = window.location.hostname;
+            const path = window.location.pathname.split('/').filter(Boolean);
+
+            if (host.endsWith('.github.io')) {
+                config.ghOwner = host.split('.')[0];
+                if (path.length > 0) {
+                    config.ghRepo = path[0];
+                }
+            }
+        }
+
+        // Main scanner function that tries GitHub API, then sequential file probing
+        async function scanPhotoFolder() {
+            photos = [];
+            showLoading(true);
+            photoBadge.innerText = 'Đang quét...';
+
+            autoDetectGitHubRepo();
+
+            let foundPhotos = [];
+
+            // 1. Try GitHub Contents REST API if owner and repo are known
+            if (config.ghOwner && config.ghRepo) {
+                try {
+                    const apiUrl = `https://api.github.com/repos/${config.ghOwner}/${config.ghRepo}/contents/${config.ghFolder}`;
+                    const res = await fetch(apiUrl);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (Array.isArray(data)) {
+                            const validExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.bmp'];
+                            foundPhotos = data
+                                .filter(item => item.type === 'file' && validExts.some(ext => item.name.toLowerCase().endsWith(ext)))
+                                .map(item => ({
+                                    name: item.name,
+                                    url: item.download_url || `./${config.ghFolder}/${item.name}`
+                                }));
+                        }
+                    }
+                } catch (e) {
+                    console.warn('GitHub API scan failed, falling back to sequential scan', e);
+                }
+            }
+
+            // 2. Fallback: Sequential Scan (probe photo/1.jpg, photo/2.jpg, photo/01.jpg, etc.)
+            if (foundPhotos.length === 0) {
+                foundPhotos = await probeSequentialPhotos();
+            }
+
+            photos = foundPhotos;
+            showLoading(false);
+            renderGallery();
+
+            if (photos.length > 0) {
+                showToast(`Đã nạp thành công ${photos.length} hình ảnh từ ./photo/`, 'success');
+            } else {
+                showToast('Chưa tìm thấy ảnh nào trong thư mục ./photo/', 'error');
+            }
+        }
+
+        // Helper: Sequential Photo Probing
+        async function probeSequentialPhotos() {
+            const results = [];
+            const extensions = ['jpg', 'png', 'webp', 'jpeg'];
+            const prefixes = ['', '0', '00'];
+
+            // Test numbers 1 to 50
+            const checks = [];
+            for (let i = 1; i <= 50; i++) {
+                for (const ext of extensions) {
+                    for (const p of prefixes) {
+                        const numStr = p === '0' && i >= 10 ? '' : (p === '00' && i >= 100 ? '' : p);
+                        const fileName = `${numStr}${i}.${ext}`;
+                        const filePath = `./${config.ghFolder}/${fileName}`;
+                        checks.push({ name: fileName, url: filePath });
+                    }
+                }
+            }
+
+            // Test common names
+            const commonNames = ['slide1.jpg', 'slide2.jpg', 'slide3.jpg', 'photo1.jpg', 'photo2.jpg', 'cover.jpg'];
+            commonNames.forEach(name => checks.push({ name, url: `./${config.ghFolder}/${name}` }));
+
+            // Check image existence asynchronously
+            const checkPromises = checks.map(item => {
+                return new Promise((resolve) => {
+                    const img = new Image();
+                    img.onload = () => resolve(item);
+                    img.onerror = () => resolve(null);
+                    img.src = item.url;
+                });
+            });
+
+            const checkedResults = await Promise.all(checkPromises);
+            
+            // Deduplicate by URL
+            const uniqueMap = new Map();
+            checkedResults.filter(Boolean).forEach(item => {
+                if (!uniqueMap.has(item.url)) {
+                    uniqueMap.set(item.url, item);
+                }
+            });
+
+            return Array.from(uniqueMap.values());
+        }
+
+        function showLoading(isLoading) {
+            if (isLoading) {
+                loadingState.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                photoGrid.classList.add('hidden');
+                galleryControls.classList.add('hidden');
+            } else {
+                loadingState.classList.add('hidden');
+            }
+        }
+
+        function renderGallery() {
+            photoBadge.innerText = `${photos.length} ảnh`;
+
+            if (photos.length === 0) {
+                emptyState.classList.remove('hidden');
+                photoGrid.classList.add('hidden');
+                galleryControls.classList.add('hidden');
+                btnPlayAll.disabled = true;
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            photoGrid.classList.remove('hidden');
+            galleryControls.classList.remove('hidden');
+            btnPlayAll.disabled = false;
+
+            photoGrid.innerHTML = photos.map((photo, index) => `
+                <div onclick="startSlideshow(${index})" class="group relative bg-slate-900 border border-slate-800 hover:border-indigo-500 rounded-2xl overflow-hidden cursor-pointer shadow-lg transition transform hover:-translate-y-1 flex flex-col">
+                    <div class="aspect-square w-full bg-slate-950 overflow-hidden relative">
+                        <img src="${photo.url}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="${escapeHTML(photo.name)}" />
+                        <div class="absolute inset-0 bg-indigo-600/20 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                            <span class="bg-indigo-600 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1.5">
+                                <i class="fa-solid fa-play"></i> Xem
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between">
+                        <div class="truncate flex-1">
+                            <p class="text-xs font-semibold text-slate-200 truncate" title="${escapeHTML(photo.name)}">${escapeHTML(photo.name)}</p>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Sort Photos
+        function sortPhotos(criterion) {
+            if (criterion === 'name') {
+                photos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+                renderGallery();
+                showToast('Đã sắp xếp danh sách theo tên file', 'info');
+            }
+        }
+
+        // Shuffle Photos
+        function shufflePhotos() {
+            for (let i = photos.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [photos[i], photos[j]] = [photos[j], photos[i]];
+            }
+            renderGallery();
+            showToast('Đã xáo trộn ngẫu nhiên danh sách ảnh', 'info');
+        }
+
+        // Update Configuration
+        function updateSettings() {
+            config.interval = parseInt(document.getElementById('slideInterval').value, 10);
+            config.transition = document.getElementById('slideTransition').value;
+            config.fitMode = document.getElementById('slideFitMode').value;
+
+            if (config.fitMode === 'cover') {
+                slideImg.classList.remove('object-contain');
+                slideImg.classList.add('object-cover');
+                fitModeIndicator.innerText = 'Tỷ lệ: Đầy màn hình';
+            } else {
+                slideImg.classList.remove('object-cover');
+                slideImg.classList.add('object-contain');
+                fitModeIndicator.innerText = 'Tỷ lệ: Vừa khung';
+            }
+
+            if (isPlaying) {
+                resetAutoPlayTimer();
+            }
+        }
+
+        function startSlideshow(index) {
+            if (photos.length === 0) return;
+
+            currentIndex = index;
+            player.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+
+            updateSettings();
+            showPhotoAtIndex(currentIndex);
+            playSlideshow();
+            setupAutoHideOverlay();
+        }
+
+        function showPhotoAtIndex(index) {
+            if (photos.length === 0) return;
+
+            const photo = photos[index];
+            playerCounter.innerText = `${index + 1} / ${photos.length}`;
+            playerFileName.innerText = photo.name;
+
+            // Apply transition effect
+            slideImg.style.opacity = '0';
+            
+            if (config.transition === 'zoom') {
+                slideImg.style.transform = 'scale(0.92)';
+            } else if (config.transition === 'slide') {
+                slideImg.style.transform = 'translateX(30px)';
+            }
+
+            setTimeout(() => {
+                slideImg.src = photo.url;
+                slideImg.style.opacity = '1';
+                slideImg.style.transform = 'scale(1) translateX(0)';
+            }, 120);
+
+            resetProgressBar();
+        }
+
+        function nextPhoto() {
+            if (photos.length === 0) return;
+            currentIndex = (currentIndex + 1) % photos.length;
+            showPhotoAtIndex(currentIndex);
+            if (isPlaying) resetAutoPlayTimer();
+        }
+
+        function prevPhoto() {
+            if (photos.length === 0) return;
+            currentIndex = (currentIndex - 1 + photos.length) % photos.length;
+            showPhotoAtIndex(currentIndex);
+            if (isPlaying) resetAutoPlayTimer();
+        }
+
+        function playSlideshow() {
+            isPlaying = true;
+            btnTogglePlay.innerHTML = '<i class="fa-solid fa-pause text-base w-4 text-center"></i>';
+            resetAutoPlayTimer();
+        }
+
+        function pauseSlideshow() {
+            isPlaying = false;
+            btnTogglePlay.innerHTML = '<i class="fa-solid fa-play text-base w-4 text-center"></i>';
+            clearInterval(slideTimer);
+            clearInterval(progressTimer);
+            progressBar.style.width = '0%';
+        }
+
+        function togglePlayPause() {
+            if (isPlaying) {
+                pauseSlideshow();
+                showToast('Đã tạm dừng trình chiếu', 'info');
+            } else {
+                playSlideshow();
+                showToast('Đang phát tự động', 'info');
+            }
+        }
+
+        function resetAutoPlayTimer() {
+            clearInterval(slideTimer);
+            clearInterval(progressTimer);
+            resetProgressBar();
+
+            if (!isPlaying) return;
+
+            const startTime = Date.now();
+            const duration = config.interval;
+
+            progressTimer = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                const percentage = Math.min((elapsed / duration) * 100, 100);
+                progressBar.style.width = `${percentage}%`;
+            }, 50);
+
+            slideTimer = setInterval(() => {
+                nextPhoto();
+            }, duration);
+        }
+
+        function resetProgressBar() {
+            progressBar.style.width = '0%';
+        }
+
+        function stopSlideshow() {
+            pauseSlideshow();
+            player.classList.add('hidden');
+            document.body.style.overflow = '';
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                const elem = player;
+                try {
+                    if (elem.requestFullscreen) {
+                        elem.requestFullscreen().catch(() => {});
+                    } else if (elem.webkitRequestFullscreen) {
+                        elem.webkitRequestFullscreen();
+                    }
+                } catch (e) {
+                    console.warn('Fullscreen disallow');
+                }
+            } else {
+                try {
+                    if (document.exitFullscreen) {
+                        document.exitFullscreen().catch(() => {});
+                    } else if (document.webkitExitFullscreen) {
+                        document.webkitExitFullscreen();
+                    }
+                } catch (e) {
+                    console.warn('Exit fullscreen disallow');
+                }
+            }
+        }
+
+        function setupAutoHideOverlay() {
+            const topOverlay = document.getElementById('topOverlay');
+            const bottomOverlay = document.getElementById('bottomOverlay');
+
+            const showControls = () => {
+                topOverlay.style.opacity = '1';
+                bottomOverlay.style.opacity = '1';
+                player.classList.remove('hide-cursor');
+
+                clearTimeout(overlayHideTimeout);
+                overlayHideTimeout = setTimeout(() => {
+                    if (isPlaying) {
+                        topOverlay.style.opacity = '0';
+                        bottomOverlay.style.opacity = '0';
+                        player.classList.add('hide-cursor');
+                    }
+                }, 3000);
+            };
+
+            player.addEventListener('mousemove', showControls);
+            player.addEventListener('touchstart', showControls);
+            showControls();
+        }
+
+        // Keyboard Shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (player.classList.contains('hidden')) return;
+
+            switch (e.key) {
+                case 'ArrowRight':
+                case 'PageDown':
+                    e.preventDefault();
+                    nextPhoto();
+                    break;
+                case 'ArrowLeft':
+                case 'PageUp':
+                    e.preventDefault();
+                    prevPhoto();
+                    break;
+                case ' ':
+                    e.preventDefault();
+                    togglePlayPause();
+                    break;
+                case 'f':
+                case 'F':
+                    e.preventDefault();
+                    toggleFullscreen();
+                    break;
+                case 'Escape':
+                    e.preventDefault();
+                    stopSlideshow();
+                    break;
+            }
+        });
+
+        // Touch Swipe
+        player.addEventListener('touchstart', (e) => {
+            touchStartX = e.touches[0].clientX;
+        }, { passive: true });
+
+        player.addEventListener('touchend', (e) => {
+            const touchEndX = e.changedTouches[0].clientX;
+            const diffX = touchEndX - touchStartX;
+
+            if (Math.abs(diffX) > 50) {
+                if (diffX < 0) {
+                    nextPhoto();
+                } else {
+                    prevPhoto();
+                }
+            }
+        }, { passive: true });
+
+        function openSettingsModal() {
+            document.getElementById('ghOwner').value = config.ghOwner;
+            document.getElementById('ghRepo').value = config.ghRepo;
+            document.getElementById('ghFolderPath').value = config.ghFolder;
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settingsModal').classList.add('hidden');
+        }
+
+        function saveGitHubSettings() {
+            config.ghOwner = document.getElementById('ghOwner').value.trim();
+            config.ghRepo = document.getElementById('ghRepo').value.trim();
+            config.ghFolder = document.getElementById('ghFolderPath').value.trim() || 'photo';
+
+            closeSettingsModal();
+            scanPhotoFolder();
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            let badgeClass = 'bg-slate-800 text-slate-100 border-slate-700';
+            let icon = '<i class="fa-solid fa-circle-info text-indigo-400"></i>';
+
+            if (type === 'success') {
+                badgeClass = 'bg-slate-900 text-emerald-300 border-emerald-500/30';
+                icon = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+            } else if (type === 'error') {
+                badgeClass = 'bg-slate-900 text-rose-300 border-rose-500/30';
+                icon = '<i class="fa-solid fa-triangle-exclamation text-rose-400"></i>';
+            }
+
+            toast.className = `px-4 py-2.5 rounded-2xl shadow-2xl border text-xs font-semibold flex items-center space-x-2.5 backdrop-blur transition transform translate-y-2 opacity-0 pointer-events-auto ${badgeClass}`;
+            toast.innerHTML = `${icon}<span>${escapeHTML(message)}</span>`;
+
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        window.onload = function() {
+            scanPhotoFolder();
+        };
+    </script>
+</body>
+</html>
